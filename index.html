@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D Tic-Tac-Toe (4x4x4)</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #151520;
+            color: white;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            display: block;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            text-align: center;
+            pointer-events: none;
+            width: 95%;
+            max-width: 600px;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 28px;
+            color: #4cc9f0;
+            text-shadow: 0 0 15px rgba(76, 201, 240, 0.6);
+            letter-spacing: 2px;
+            pointer-events: auto;
+        }
+
+        .status-container {
+            margin-top: 10px;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 8px 20px;
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 15px;
+            pointer-events: auto;
+            flex-wrap: wrap;
+            backdrop-filter: blur(5px);
+            transition: opacity 0.3s;
+        }
+
+        .status {
+            font-size: 16px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .player-x { color: #ff006e; }
+        .player-o { color: #3a86ff; }
+
+        select, button {
+            padding: 8px 12px;
+            border-radius: 10px;
+            border: none;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 13px;
+            outline: none;
+            transition: all 0.2s;
+        }
+
+        select {
+            background-color: #2a2a35;
+            color: white;
+            border: 1px solid #555;
+        }
+
+        #reset-btn {
+            background: linear-gradient(90deg, #3a86ff, #ff006e);
+            color: white;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+
+        #reset-btn:active {
+            transform: scale(0.95);
+        }
+
+        .controls-hint {
+            margin-top: 8px;
+            font-size: 12px;
+            color: #aaa;
+            text-shadow: 1px 1px 2px black;
+            background: rgba(0,0,0,0.3);
+            padding: 4px 8px;
+            border-radius: 8px;
+            display: inline-block;
+        }
+
+        /* --- YENİ OYUN SONU PANELİ --- */
+        #game-over-panel {
+            display: none;
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(20, 20, 30, 0.9);
+            padding: 15px 30px;
+            border-radius: 30px;
+            text-align: center;
+            z-index: 20;
+            border: 2px solid #00ff88; /* Kazanan Rengi */
+            box-shadow: 0 0 30px rgba(0, 255, 136, 0.4);
+            backdrop-filter: blur(10px);
+            pointer-events: auto;
+            min-width: 250px;
+            animation: popUp 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes popUp {
+            from { transform: translate(-50%, 100%); opacity: 0; }
+            to { transform: translate(-50%, 0); opacity: 1; }
+        }
+
+        #winner-text {
+            font-size: 24px;
+            margin-bottom: 10px;
+            font-weight: bold;
+            color: #00ff88;
+            text-shadow: 0 0 10px rgba(0, 255, 136, 0.5);
+        }
+        
+        .play-again-btn {
+            padding: 10px 25px;
+            font-size: 16px;
+            background: #00ff88;
+            color: #151520;
+            border: none;
+            border-radius: 20px;
+            cursor: pointer;
+            font-weight: bold;
+            box-shadow: 0 4px 15px rgba(0, 255, 136, 0.4);
+        }
+        
+        .play-again-btn:hover { 
+            background: #fff; 
+            transform: scale(1.05);
+        }
+
+        @media (max-width: 600px) {
+            h1 { font-size: 22px; }
+            .status-container { padding: 8px; gap: 5px; }
+            select { width: 100%; margin-bottom: 5px; }
+            #status { width: 100%; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.1); margin-bottom: 5px; }
+            #reset-btn { width: 100%; }
+            #game-over-panel { width: 85%; bottom: 20px; }
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="ui-layer">
+        <h1>4x4x4 Tic-Tac-Toe</h1>
+        <div class="status-container" id="top-controls">
+            <select id="game-mode" onchange="changeMode()">
+                <option value="pvc">Bilgisayara Karşı</option>
+                <option value="pvp">2 Kişilik</option>
+            </select>
+            <div id="status" class="status">Sıra: <span class="player-x">X</span></div>
+            <button id="reset-btn" onclick="resetGame()">Sıfırla</button>
+        </div>
+        <div class="controls-hint">
+            Hedef: 4 taşı hizala!
+        </div>
+    </div>
+
+    <!-- Yeni Oyun Sonu Paneli (Aşağıda) -->
+    <div id="game-over-panel">
+        <div id="winner-text">KAZANAN: X</div>
+        <button class="play-again-btn" onclick="resetGame()">Yeniden Oyna</button>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script>
+        // --- Değişkenler ---
+        let scene, camera, renderer;
+        let cubes = [];
+        let placedPieces = [];
+        let winningLineMesh = null; // Kazanan çizgiyi tutar
+        let boardState = [];
+        let currentPlayer = 'X';
+        let isGameOver = false;
+        let gameMode = 'pvc'; 
+        let isAiThinking = false;
+        
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        let hoveredCube = null;
+
+        // Kamera
+        let isDragging = false;
+        let previousMousePosition = { x: 0, y: 0 };
+        let cameraAngle = { x: Math.PI / 4, y: Math.PI / 6 }; 
+        const rotationSpeed = 0.005;
+        let cameraZoom = 160; 
+
+        // AYARLAR (4x4x4)
+        const GRID_SIZE = 4;
+        const CELL_SIZE = 14; 
+        const GAP = 2; 
+        const VERTICAL_GAP = 20; 
+
+        window.onload = function() {
+            init();
+            animate();
+        };
+
+        function init() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x151520);
+            scene.fog = new THREE.FogExp2(0x151520, 0.0015);
+            
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+            
+            adjustCameraForMobile();
+            updateCameraPosition();
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            container.appendChild(renderer.domElement);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(50, 100, 50);
+            dirLight.castShadow = true;
+            scene.add(dirLight);
+            
+            const pointLight = new THREE.PointLight(0x4cc9f0, 0.4, 200);
+            pointLight.position.set(0, 0, 50);
+            scene.add(pointLight);
+
+            createBoard();
+
+            window.addEventListener('resize', onWindowResize, false);
+            document.addEventListener('mousemove', onMouseMove, false);
+            document.addEventListener('mousedown', onMouseDown, false);
+            document.addEventListener('mouseup', onMouseUp, false);
+            document.addEventListener('touchmove', onTouchMove, {passive: false});
+            document.addEventListener('touchstart', onTouchStart, {passive: false});
+            document.addEventListener('touchend', onTouchEnd, false);
+        }
+
+        function adjustCameraForMobile() {
+            if (window.innerWidth < 600) {
+                cameraZoom = 220; 
+            } else if (window.innerWidth < 900) {
+                cameraZoom = 190;
+            } else {
+                cameraZoom = 160;
+            }
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            adjustCameraForMobile();
+            updateCameraPosition();
+        }
+
+        // --- Tahta Oluşturma ---
+
+        function createBoard() {
+            cubes.forEach(c => scene.remove(c));
+            placedPieces.forEach(p => scene.remove(p));
+            if(winningLineMesh) { scene.remove(winningLineMesh); winningLineMesh = null; }
+            cubes = [];
+            placedPieces = [];
+            
+            boardState = [];
+            
+            for(let x=0; x<GRID_SIZE; x++) {
+                boardState[x] = [];
+                for(let y=0; y<GRID_SIZE; y++) {
+                    boardState[x][y] = [];
+                    for(let z=0; z<GRID_SIZE; z++) {
+                        boardState[x][y][z] = null;
+                        createCell(x, y, z);
+                    }
+                }
+            }
+            createLayerPlates();
+            createConnectors();
+        }
+
+        function createCell(x, y, z) {
+            const geometry = new THREE.BoxGeometry(CELL_SIZE, CELL_SIZE / 8, CELL_SIZE);
+            const material = new THREE.MeshPhysicalMaterial({ 
+                color: 0x2a2a35, 
+                transparent: true, opacity: 0.6, metalness: 0.1, roughness: 0.2
+            });
+
+            const cell = new THREE.Mesh(geometry, material);
+            
+            const edges = new THREE.EdgesGeometry(geometry);
+            const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x555566, transparent: true, opacity: 0.4 }));
+            cell.add(line);
+
+            const totalWidth = (GRID_SIZE * (CELL_SIZE + GAP));
+            const offsetX = totalWidth / 2 - (CELL_SIZE + GAP) / 2;
+            const offsetZ = totalWidth / 2 - (CELL_SIZE + GAP) / 2;
+
+            const localX = (x * (CELL_SIZE + GAP)) - offsetX;
+            const localZ = (y * (CELL_SIZE + GAP)) - offsetZ; 
+            
+            const totalHeight = (GRID_SIZE - 1) * VERTICAL_GAP;
+            const layerY = (z * VERTICAL_GAP) - (totalHeight / 2);
+
+            cell.position.set(localX, layerY, localZ);
+            cell.userData = { gridX: x, gridY: y, gridZ: z, occupied: false };
+            
+            scene.add(cell);
+            cubes.push(cell);
+        }
+        
+        function createLayerPlates() {
+            const totalWidth = (GRID_SIZE * (CELL_SIZE + GAP));
+            const totalHeight = (GRID_SIZE - 1) * VERTICAL_GAP;
+
+            for(let z=0; z<GRID_SIZE; z++) {
+                const layerY = (z * VERTICAL_GAP) - (totalHeight / 2);
+                const size = totalWidth + 4;
+                const geometry = new THREE.PlaneGeometry(size, size);
+                const material = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.02, side: THREE.DoubleSide });
+                const plane = new THREE.Mesh(geometry, material);
+                plane.rotation.x = -Math.PI / 2;
+                plane.position.set(0, layerY - 1, 0);
+                scene.add(plane);
+                placedPieces.push(plane);
+            }
+        }
+        
+        function createConnectors() {
+            const totalHeight = (GRID_SIZE - 1) * VERTICAL_GAP + 10;
+            const totalWidth = (GRID_SIZE * (CELL_SIZE + GAP));
+            const dist = totalWidth / 2 + 2;
+            
+            const positions = [{x: dist, z: dist}, {x: -dist, z: dist}, {x: dist, z: -dist}, {x: -dist, z: -dist}];
+            
+            positions.forEach(pos => {
+                const geo = new THREE.CylinderGeometry(0.3, 0.3, totalHeight, 8);
+                const mat = new THREE.MeshBasicMaterial({ color: 0x4cc9f0, transparent: true, opacity: 0.3 });
+                const rod = new THREE.Mesh(geo, mat);
+                rod.position.set(pos.x, 0, pos.z); 
+                scene.add(rod);
+                placedPieces.push(rod);
+            });
+        }
+
+        function placePiece(cell) {
+            if (isGameOver || cell.userData.occupied) return;
+
+            const { gridX, gridY, gridZ } = cell.userData;
+
+            boardState[gridX][gridY][gridZ] = currentPlayer;
+            cell.userData.occupied = true;
+
+            let mesh;
+            // Mesh oluşturma...
+            if (currentPlayer === 'X') {
+                mesh = new THREE.Group();
+                const material = new THREE.MeshStandardMaterial({ color: 0xff006e, emissive: 0x550022, roughness: 0.2 });
+                const geo1 = new THREE.BoxGeometry(CELL_SIZE * 0.8, 2.5, 2.5);
+                const bar1 = new THREE.Mesh(geo1, material);
+                bar1.rotation.y = Math.PI / 4;
+                const geo2 = new THREE.BoxGeometry(CELL_SIZE * 0.8, 2.5, 2.5);
+                const bar2 = new THREE.Mesh(geo2, material);
+                bar2.rotation.y = -Math.PI / 4;
+                mesh.add(bar1);
+                mesh.add(bar2);
+            } else {
+                const geometry = new THREE.TorusGeometry(CELL_SIZE * 0.35, 1.5, 16, 32);
+                const material = new THREE.MeshStandardMaterial({ color: 0x3a86ff, emissive: 0x001144, roughness: 0.2 });
+                mesh = new THREE.Mesh(geometry, material);
+                mesh.rotation.x = Math.PI / 2; 
+            }
+
+            mesh.position.copy(cell.position);
+            mesh.position.y += 2;
+            mesh.scale.set(0.1, 0.1, 0.1);
+            
+            // Bu taşın hangi grid koordinatına ait olduğunu userData'ya ekleyelim.
+            // Bu, kazanan taşı bulup rengini değiştirmek için lazım.
+            mesh.userData = { gridX, gridY, gridZ, isPiece: true };
+
+            let targetScale = 0.9;
+            const anim = setInterval(() => {
+                if(mesh.scale.x < targetScale) {
+                    mesh.scale.multiplyScalar(1.2);
+                    if(mesh.scale.x > targetScale) mesh.scale.set(targetScale,targetScale,targetScale);
+                } else {
+                    clearInterval(anim);
+                }
+            }, 16);
+
+            scene.add(mesh);
+            placedPieces.push(mesh);
+
+            // Kazanma Kontrolü
+            const winningLine = checkWinGeneric(currentPlayer); // Artık koordinatları döndürüyor
+            if (winningLine) {
+                endGame(currentPlayer, winningLine);
+            } else if (checkDraw()) {
+                endGame('draw');
+            } else {
+                currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+                updateUI();
+                
+                if (gameMode === 'pvc' && currentPlayer === 'O' && !isGameOver) {
+                    isAiThinking = true;
+                    setTimeout(makeComputerMove, 500);
+                }
+            }
+        }
+
+        // --- Generic Win Check (Koordinat Döndürür) ---
+
+        function checkWinGeneric(player) {
+            const directions = [
+                [1,0,0], [0,1,0], [0,0,1], 
+                [1,1,0], [1,-1,0], [1,0,1], [1,0,-1], [0,1,1], [0,1,-1], 
+                [1,1,1], [1,1,-1], [1,-1,1], [1,-1,-1] 
+            ];
+
+            for(let x=0; x<GRID_SIZE; x++) {
+                for(let y=0; y<GRID_SIZE; y++) {
+                    for(let z=0; z<GRID_SIZE; z++) {
+                        if (boardState[x][y][z] !== player) continue;
+
+                        for(let dir of directions) {
+                            const line = checkLine(x, y, z, dir[0], dir[1], dir[2], player);
+                            if (line) return line; // Koordinatları döndür
+                        }
+                    }
+                }
+            }
+            return null; // Kazanma yok
+        }
+
+        function checkLine(startx, starty, startz, dx, dy, dz, player) {
+            const endx = startx + (GRID_SIZE - 1) * dx;
+            const endy = starty + (GRID_SIZE - 1) * dy;
+            const endz = startz + (GRID_SIZE - 1) * dz;
+
+            if (endx < 0 || endx >= GRID_SIZE || endy < 0 || endy >= GRID_SIZE || endz < 0 || endz >= GRID_SIZE) {
+                return null;
+            }
+
+            let coords = [{x: startx, y: starty, z: startz}];
+            
+            for(let i=1; i<GRID_SIZE; i++) {
+                let cx = startx + i*dx;
+                let cy = starty + i*dy;
+                let cz = startz + i*dz;
+                
+                if (boardState[cx][cy][cz] !== player) {
+                    return null;
+                }
+                coords.push({x: cx, y: cy, z: cz});
+            }
+            return coords;
+        }
+
+        function checkDraw() {
+            for(let x=0; x<GRID_SIZE; x++)
+                for(let y=0; y<GRID_SIZE; y++)
+                    for(let z=0; z<GRID_SIZE; z++)
+                        if(boardState[x][y][z] === null) return false;
+            return true;
+        }
+
+        // --- AI ---
+
+        function makeComputerMove() {
+            if (isGameOver) return;
+
+            let move = findBestMoveGeneric('O', GRID_SIZE - 1); 
+            if (!move) move = findBestMoveGeneric('X', GRID_SIZE - 1); 
+            if (!move) move = findBestStrategicMove();
+            if (!move) {
+                const emptySpots = getAllEmptySpots();
+                if (emptySpots.length > 0) {
+                    move = emptySpots[Math.floor(Math.random() * emptySpots.length)];
+                }
+            }
+
+            if (move) {
+                const targetCube = cubes.find(c => 
+                    c.userData.gridX === move.x && 
+                    c.userData.gridY === move.y && 
+                    c.userData.gridZ === move.z
+                );
+                if (targetCube) placePiece(targetCube);
+            }
+            isAiThinking = false;
+        }
+
+        function findBestMoveGeneric(player, targetCount) {
+             const emptySpots = getAllEmptySpots();
+             for (let spot of emptySpots) {
+                 boardState[spot.x][spot.y][spot.z] = player;
+                 // checkWinGeneric true/array dönerse (truthy) kazanmıştır
+                 if (checkWinGeneric(player)) {
+                     boardState[spot.x][spot.y][spot.z] = null;
+                     return spot;
+                 }
+                 boardState[spot.x][spot.y][spot.z] = null;
+             }
+             return null;
+        }
+
+        function findBestStrategicMove() {
+            const spots = getAllEmptySpots();
+            let bestScore = -Infinity;
+            let bestCandidates = [];
+
+            for(let spot of spots) {
+                let score = calculateScore(spot.x, spot.y, spot.z);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestCandidates = [spot];
+                } else if (score === bestScore) {
+                    bestCandidates.push(spot);
+                }
+            }
+            
+            if(bestCandidates.length > 0) {
+                return bestCandidates[Math.floor(Math.random() * bestCandidates.length)];
+            }
+            return null;
+        }
+
+        function calculateScore(x, y, z) {
+            let score = 0;
+            const directions = [
+                [1,0,0], [0,1,0], [0,0,1], 
+                [1,1,0], [1,-1,0], [1,0,1], [1,0,-1], [0,1,1], [0,1,-1],
+                [1,1,1], [1,1,-1], [1,-1,1], [1,-1,-1]
+            ];
+
+            for (let dir of directions) {
+                let startX = x, startY = y, startZ = z;
+                while(
+                    startX - dir[0] >= 0 && startX - dir[0] < GRID_SIZE &&
+                    startY - dir[1] >= 0 && startY - dir[1] < GRID_SIZE &&
+                    startZ - dir[2] >= 0 && startZ - dir[2] < GRID_SIZE
+                ) {
+                    startX -= dir[0]; startY -= dir[1]; startZ -= dir[2];
+                }
+                
+                let countO = 0, countX = 0;
+                let validLine = true;
+                
+                let endX = startX + (GRID_SIZE-1)*dir[0];
+                let endY = startY + (GRID_SIZE-1)*dir[1];
+                let endZ = startZ + (GRID_SIZE-1)*dir[2];
+                
+                if (endX < 0 || endX >= GRID_SIZE || endY < 0 || endY >= GRID_SIZE || endZ < 0 || endZ >= GRID_SIZE) {
+                    validLine = false;
+                } else {
+                     for(let i=0; i<GRID_SIZE; i++) {
+                        let val = boardState[startX + i*dir[0]][startY + i*dir[1]][startZ + i*dir[2]];
+                        if (val === 'O') countO++;
+                        else if (val === 'X') countX++;
+                    }
+                }
+
+                if (validLine) {
+                    if (countO > 0 && countX === 0) score += Math.pow(10, countO); 
+                    if (countX > 0 && countO === 0) score += Math.pow(5, countX);  
+                    if (countO === 0 && countX === 0) score += 1; 
+                }
+            }
+            return score;
+        }
+
+        function getAllEmptySpots() {
+            const spots = [];
+            for(let x=0; x<GRID_SIZE; x++)
+                for(let y=0; y<GRID_SIZE; y++)
+                    for(let z=0; z<GRID_SIZE; z++)
+                        if(boardState[x][y][z] === null) spots.push({x,y,z});
+            return spots;
+        }
+
+        // --- Kontroller ---
+        function updateCameraPosition() {
+            const x = cameraZoom * Math.sin(cameraAngle.x) * Math.cos(cameraAngle.y);
+            const y = cameraZoom * Math.sin(cameraAngle.y);
+            const z = cameraZoom * Math.cos(cameraAngle.x) * Math.cos(cameraAngle.y);
+            camera.position.set(x, y, z);
+            camera.lookAt(0, 0, 0);
+        }
+
+        function onMouseMove(event) {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+            if (isDragging) {
+                const deltaMove = {
+                    x: event.clientX - previousMousePosition.x,
+                    y: event.clientY - previousMousePosition.y
+                };
+
+                // DÜZELTME: Yönler ters çevrildi (-= yapıldı) böylece mouse yönüne döner
+                cameraAngle.x -= deltaMove.x * rotationSpeed;
+                cameraAngle.y -= deltaMove.y * rotationSpeed;
+
+                cameraAngle.y = Math.max(-Math.PI / 2.5, Math.min(Math.PI / 2.5, cameraAngle.y));
+                updateCameraPosition();
+                previousMousePosition = { x: event.clientX, y: event.clientY };
+            }
+        }
+        
+        function onMouseDown(event) {
+            if(event.button === 0) { 
+                isDragging = true;
+                previousMousePosition = { x: event.clientX, y: event.clientY };
+            }
+        }
+        function onMouseUp(event) {
+            isDragging = false;
+            if (!isGameOver && !isAiThinking) {
+                raycaster.setFromCamera(mouse, camera);
+                const intersects = raycaster.intersectObjects(cubes);
+                if (intersects.length > 0) {
+                    placePiece(intersects[0].object);
+                }
+            }
+        }
+        function onTouchStart(event) {
+             if(event.touches.length > 0) {
+                const touch = event.touches[0];
+                previousMousePosition = { x: touch.clientX, y: touch.clientY };
+                mouse.x = (touch.clientX / window.innerWidth) * 2 - 1;
+                mouse.y = -(touch.clientY / window.innerHeight) * 2 + 1;
+                isDragging = true;
+            }
+        }
+        function onTouchMove(event) {
+             if(event.touches.length > 0) {
+                 const touch = event.touches[0];
+                 const fakeEvent = { clientX: touch.clientX, clientY: touch.clientY };
+                 onMouseMove(fakeEvent);
+            }
+        }
+        function onTouchEnd() { isDragging = false; }
+
+        function highlightHovered() {
+            if (isDragging || isAiThinking || isGameOver) {
+                if(hoveredCube) {
+                     hoveredCube.material.color.setHex(0x2a2a35);
+                     hoveredCube.material.opacity = 0.6;
+                     hoveredCube = null;
+                }
+                return;
+            }
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(cubes);
+            if (hoveredCube && hoveredCube !== (intersects.length > 0 ? intersects[0].object : null)) {
+                if (!hoveredCube.userData.occupied) {
+                    hoveredCube.material.color.setHex(0x2a2a35);
+                    hoveredCube.material.opacity = 0.6;
+                }
+                hoveredCube = null;
+            }
+            if (intersects.length > 0) {
+                const object = intersects[0].object;
+                if (!object.userData.occupied) {
+                    object.material.color.setHex(currentPlayer === 'X' ? 0x662244 : 0x224466);
+                    object.material.opacity = 0.9;
+                    hoveredCube = object;
+                }
+            }
+        }
+
+        // --- GÖRSEL KAZANMA EFEKTLERİ ---
+
+        function drawWinningLine(coords) {
+            if (!coords || coords.length === 0) return;
+
+            // 1. Koordinatlara karşılık gelen 3D pozisyonları bul
+            const points = [];
+            
+            // placedPieces içinde veya cubes içinde pozisyonları bulabiliriz.
+            // En kolayı cubes içindeki pozisyonları almaktır (çünkü taşlar tam oraya oturuyor)
+            coords.forEach(coord => {
+                const cube = cubes.find(c => c.userData.gridX === coord.x && c.userData.gridY === coord.y && c.userData.gridZ === coord.z);
+                if (cube) {
+                    // Pozisyonu al ve biraz yukarı kaldır (taşın merkezi)
+                    const vec = cube.position.clone();
+                    vec.y += 2; 
+                    points.push(vec);
+                    
+                    // Taşı bulup rengini değiştir (Parlak Yeşil)
+                    const piece = placedPieces.find(p => 
+                        p.userData.isPiece && 
+                        p.userData.gridX === coord.x && 
+                        p.userData.gridY === coord.y && 
+                        p.userData.gridZ === coord.z
+                    );
+                    
+                    if (piece) {
+                        // Eğer Grup ise (X)
+                        if (piece.type === 'Group') {
+                            piece.children.forEach(child => {
+                                child.material.color.setHex(0x00ff88);
+                                child.material.emissive.setHex(0x004411);
+                            });
+                        } else {
+                            // Eğer Mesh ise (O)
+                            piece.material.color.setHex(0x00ff88);
+                            piece.material.emissive.setHex(0x004411);
+                        }
+                    }
+                }
+            });
+
+            // 2. Çizgiyi Çiz (TubeGeometry)
+            // Başlangıç ve bitiş noktaları
+            const startPoint = points[0];
+            const endPoint = points[points.length - 1];
+            
+            const linePath = new THREE.LineCurve3(startPoint, endPoint);
+            const tubeGeometry = new THREE.TubeGeometry(linePath, 1, 1.5, 8, false); // 1.5 kalınlık
+            const tubeMaterial = new THREE.MeshBasicMaterial({ color: 0x00ff88, transparent: true, opacity: 0.8 });
+            winningLineMesh = new THREE.Mesh(tubeGeometry, tubeMaterial);
+            
+            scene.add(winningLineMesh);
+        }
+
+        function endGame(winner, winningCoords) {
+            isGameOver = true;
+            const panel = document.getElementById('game-over-panel');
+            const winnerText = document.getElementById('winner-text');
+            const topControls = document.getElementById('top-controls');
+            
+            // Üst menüyü gizle (Daha temiz görünüm)
+            topControls.style.opacity = '0';
+            topControls.style.pointerEvents = 'none';
+
+            panel.style.display = 'block';
+            
+            if (winner === 'draw') {
+                winnerText.innerText = "BERABERE!";
+                winnerText.style.color = "#fff";
+                panel.style.border = "2px solid #fff";
+                panel.style.boxShadow = "0 0 30px rgba(255, 255, 255, 0.4)";
+            } else {
+                winnerText.innerText = winner === 'X' ? "X KAZANDI!" : "O KAZANDI!";
+                winnerText.style.color = "#00ff88"; // Neon Yeşil
+                panel.style.border = "2px solid #00ff88";
+                panel.style.boxShadow = "0 0 30px rgba(0, 255, 136, 0.4)";
+                
+                // Kazanan çizgiyi çiz
+                if (winningCoords) {
+                    drawWinningLine(winningCoords);
+                }
+            }
+        }
+
+        function changeMode() { gameMode = document.getElementById('game-mode').value; resetGame(); }
+        function resetGame() {
+            isGameOver = false; isAiThinking = false; currentPlayer = 'X';
+            
+            // UI Reset
+            document.getElementById('game-over-panel').style.display = 'none';
+            const topControls = document.getElementById('top-controls');
+            topControls.style.opacity = '1';
+            topControls.style.pointerEvents = 'auto';
+
+            createBoard(); updateUI();
+        }
+        
+        function updateUI() {
+            const statusEl = document.getElementById('status');
+            if (isAiThinking) { statusEl.innerHTML = 'Düşünüyor...'; statusEl.style.color = "#aaa"; return; }
+            if (currentPlayer === 'X') { statusEl.innerHTML = 'Sıra: <span class="player-x">X</span>'; } 
+            else { statusEl.innerHTML = 'Sıra: <span class="player-o">O</span>'; }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            highlightHovered();
+            placedPieces.forEach((p) => {
+                if (p.type === 'Group') p.rotation.y += 0.01;
+                else if (p.geometry && p.geometry.type === 'TorusGeometry') p.rotation.z += 0.01;
+            });
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
